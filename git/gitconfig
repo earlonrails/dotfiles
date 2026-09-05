@@ -17,3 +17,11 @@
   templatedir = /Users/kkrauss/.git-templates
 [diff]
   tool = meld
+[pull]
+  rebase = true
+[rebase]
+  autosquash = true
+  autostash = true
+[init]
+	defaultBranch = main
+  

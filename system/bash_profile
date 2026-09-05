@@ -39,6 +39,7 @@ alias dvol='docker volume rm $(docker volume ls -qf dangling=true)'
 alias dclean='docker rmi -f $(docker images -f "dangling=true" -q); docker volume rm $(docker volume ls -qf dangling=true)'
 alias dprune='docker system prune -a'
 alias dcon='docker container prune --filter "until=12h"'
+alias agy="antigravity"
 
 # check internet connection
 alias pingoo='ping -c 3 www.google.com'
@@ -344,24 +345,43 @@ export SCM_CHECK=true
 source $BASH_IT/bash_it.sh
 
 # asdf-vm related stuff
-[[ -s "$HOME/.asdf/asdf.sh" ]] && source "$HOME/.asdf/asdf.sh"
-[[ -s "$HOME/.asdf/asdf.sh" ]] && source "$HOME/.asdf/completions/asdf.bash"
+export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
+. ${ASDF_DATA_DIR:-$HOME/.asdf}/plugins/golang/set-env.bash
 
+# Setup Java Home cleanly via asdf
 setJavaHome() {
-  if [[ -d "$HOME/.asdf/plugins/java" ]]; then
-    export JAVA_HOME=${HOME}/.asdf/installs/java/$(asdf current java | awk '{print $1}')
+  if [ -f "$HOME/.asdf/plugins/java/set-java-home.bash" ]; then
+    . "$HOME/.asdf/plugins/java/set-java-home.bash"
+  elif [[ -d "$HOME/.asdf/installs/java" ]]; then
+    # Fallback to the first installed version if the plugin script fails
+    local first_version=$(ls -1 "$HOME/.asdf/installs/java" | head -n 1)
+    if [ ! -z "$first_version" ]; then
+      export JAVA_HOME="${HOME}/.asdf/installs/java/${first_version}"
+    fi
   fi
 }
 setJavaHome
 
+# Gatling Config
 export GATLING_HOME=/usr/local/opt/gatling
-export ANDROID_HOME=$HOME/Library/Android/sdk
-export PATH=${PATH}:$ANDROID_HOME/tools:$ANDROID_HOME/platform-tools
-export PATH=${PATH}:$HOME/.local/bin:$HOME/bin
 
-# history size
+# Android SDK Environment Setup
+export ANDROID_HOME=$HOME/Android/sdk
+export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+
+# Global Paths & Tooling Binaries 
+export PATH=$HOME/.local/bin:$HOME/bin:$PATH
+
+# Go Paths
+if [ ! -z "$GOPATH" ]; then
+  export PATH=$PATH:$GOPATH/bin
+fi
+
+# History Settings
 export HISTFILESIZE=100000
 export HISTSIZE=100000
 export HISTCONTROL=ignoredups:erasedups
 export BASH_SILENCE_DEPRECATION_WARNING=1
-export PATH=/opt/homebrew/sbin:/opt/homebrew/bin:/Users/kevin.krauss/.asdf/shims:/Users/kevin.krauss/.asdf/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/X11/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/Users/kevin.krauss/Library/Android/sdk/tools:/Users/kevin.krauss/Library/Android/sdk/platform-tools:/Users/kevin.krauss/.local/bin:/Users/kevin.krauss/bin:/Users/kevin.krauss/Library/Android/sdk/tools:/Users/kevin.krauss/Library/Android/sdk/platform-tools:/Users/kevin.krauss/.local/bin:/Users/kevin.krauss/bin:$GOPATH/bin
+
+# Load Cargo / Rust
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
