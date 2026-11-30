@@ -17,3 +17,6 @@ ai/.claude/*
 !ai/.claude/skills/
 ai/.claude/skills/twg*
 settings.local.json
+
+# License / private key files
+*.key
