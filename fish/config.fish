@@ -126,6 +126,7 @@ abbr -a agy antigravity
 abbr -a tf terraform
 abbr -a bz $BZIP_BIN
 abbr -a pingoo ping -c 3 www.google.com
+abbr -a litellm claude --settings ~/.claude/litellm.json
 
 if test (uname) != Darwin
   abbr -a pbcopy xclip -selection clipboard
