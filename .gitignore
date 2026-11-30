@@ -7,3 +7,13 @@ recentProjects.xml
 jdk.table.xml
 other.xml
 recentProjectDirectories.xml
+
+# Claude Code: track config only, ignore runtime state
+ai/.claude/*
+!ai/.claude/CLAUDE.md
+!ai/.claude/keybindings.json
+!ai/.claude/agents/
+!ai/.claude/commands/
+!ai/.claude/skills/
+ai/.claude/skills/twg*
+settings.local.json

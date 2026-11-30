@@ -108,7 +108,7 @@ unload() {
 clone() {
   git clone $1 \
   && cd `echo $1 | sed -n -e 's/^.*\/\([^.]*\)\(.git\)*/\1/p'` \
-  && git branch --set-upstream-to=origin/master master
+  && git branch --set-upstream-to=origin/main main
 }
 
 backupToUsb() {
