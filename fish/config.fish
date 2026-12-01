@@ -1,3 +1,7 @@
+# The following lines were added by Docker Desktop to add commands to your PATH.
+export PATH="$PATH:/Users/kevinkrauss/.docker/bin"
+# End of Docker Desktop section.
+
 # config.fish
 
 # Paths (later calls end up first in PATH, matching the old bash_profile order)
