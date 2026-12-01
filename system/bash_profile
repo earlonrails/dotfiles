@@ -1,5 +1,84 @@
 #!/usr/bin/env bash
 
+# ---------------------------------------------------------------------------
+# PATH
+# ---------------------------------------------------------------------------
+
+# Prepend a directory to PATH if it exists. Duplicates are removed at the end
+# by path_dedupe, so the entry moves to the front even in nested login shells
+# (where macOS path_helper has already pushed system dirs ahead of it).
+path_prepend() {
+  [[ -d "$1" ]] && PATH="$1:$PATH"
+}
+
+# Remove duplicate PATH entries, keeping the first occurrence
+path_dedupe() {
+  local IFS=: p out=
+  for p in $PATH; do
+    [[ -n "$p" && ":$out:" != *":$p:"* ]] && out="${out:+$out:}$p"
+  done
+  PATH="$out"
+}
+
+# Homebrew (sets PATH, MANPATH, INFOPATH, HOMEBREW_PREFIX)
+if [ -x /opt/homebrew/bin/brew ]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
+
+export ASDF_DATA_DIR="${ASDF_DATA_DIR:-$HOME/.asdf}"
+if [ "$(uname)" = "Darwin" ]; then
+  export PNPM_HOME="$HOME/Library/pnpm"
+else
+  export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"
+fi
+
+# Android SDK (Linux machine; skipped where it isn't installed)
+if [ -d "$HOME/Android/sdk" ]; then
+  export ANDROID_HOME="$HOME/Android/sdk"
+  for d in cmdline-tools/latest/bin tools/bin tools platform-tools emulator; do
+    path_prepend "$ANDROID_HOME/$d"
+  done
+fi
+
+# Last one listed ends up first in PATH
+path_prepend "$HOME/.cargo/bin"
+path_prepend "$ASDF_DATA_DIR/shims"
+path_prepend "$PNPM_HOME/bin"
+path_prepend "$HOME/bin"
+path_prepend "$HOME/.local/bin"
+path_dedupe
+export PATH
+
+# Go: sets GOROOT/GOPATH/GOBIN for the asdf-selected version
+[ -f "$ASDF_DATA_DIR/plugins/golang/set-env.bash" ] && . "$ASDF_DATA_DIR/plugins/golang/set-env.bash"
+
+# Java: JAVA_HOME from asdf, if the java plugin is installed
+[ -f "$ASDF_DATA_DIR/plugins/java/set-java-home.bash" ] && . "$ASDF_DATA_DIR/plugins/java/set-java-home.bash"
+
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+
+export EDITOR='code --wait'
+
+# History: big, deduped, and appended (not overwritten) by parallel shells
+export HISTFILESIZE=100000
+export HISTSIZE=100000
+export HISTCONTROL=ignoredups:erasedups
+shopt -s histappend
+
+# Don't check mail when opening terminal.
+unset MAILCHECK
+
+# Load private stuff - keys and such
+[[ -s "$HOME/.private_profile" ]] && . "$HOME/.private_profile"
+
+# ---------------------------------------------------------------------------
+# Aliases
+# ---------------------------------------------------------------------------
+
 # ls shortcuts
 alias l='\ls'
 alias ll='\ls -lAh'
@@ -7,7 +86,6 @@ alias la='\ls -a'
 alias ls='\ls -al'
 
 # tmux
-alias tmux='TERM=screen-256color-bce tmux'
 alias tnew='tmux new -s'
 alias tlist='tmux ls'
 alias tat='tmux attach -t'
@@ -16,8 +94,6 @@ alias tat='tmux attach -t'
 alias ga='git add .'
 alias gc='git commit -m'
 alias gco='git checkout'
-alias gull='git pull origin master'
-alias gup='git checkout master && git pull origin master'
 alias gs='git status -sb'
 alias got='git'
 alias gut='git'
@@ -25,171 +101,180 @@ alias glog='git log --oneline --decorate'
 alias lsg='git tag -l [0-9]*'
 alias commits='git shortlog -s -n'
 
-alias mem='sudo htop --sort-key PERCENT_MEM'
-alias grep="GREP_COLOR='31' grep -in --color=auto 2>/dev/null"
-alias bup='source ~/.bash_profile'
-alias ttop='top -U $USER'
-alias bedit='code ~/.bash_profile'
-alias hosts='sudo code /etc/hosts'
+# docker
 alias doc='docker'
-alias dc='docker-compose'
-alias deef='docker-compose stop && docker-compose rm -svf && docker-compose up --build'
+alias dc='docker compose'
+alias deef='docker compose stop && docker compose rm -svf && docker compose up --build'
 alias drmi='docker rmi -f $(docker images -f "dangling=true" -q)'
 alias dvol='docker volume rm $(docker volume ls -qf dangling=true)'
 alias dclean='docker rmi -f $(docker images -f "dangling=true" -q); docker volume rm $(docker volume ls -qf dangling=true)'
 alias dprune='docker system prune -a'
 alias dcon='docker container prune --filter "until=12h"'
-alias agy="antigravity"
 
-# check internet connection
+# misc
+alias mem='sudo htop --sort-key PERCENT_MEM'
+alias grep='grep --color=auto'
+alias bup='source ~/.bash_profile'
+alias bedit='code ~/.bash_profile'
+alias ttop='top -U $USER'
+alias hosts='sudo code /etc/hosts'
+alias agy='antigravity'
+alias tf='terraform'
 alias pingoo='ping -c 3 www.google.com'
+
+# Claude Code through the LiteLLM proxy (complexity router)
+alias litellm='claude --settings ~/.claude/litellm.json'
 
 if [ "$(uname)" != "Darwin" ]; then
   alias pbcopy='xclip -selection clipboard'
   alias pbpaste='xclip -selection clipboard -o'
 fi
 
-# Load private stuff - keys and such
-[[ -s "$HOME/.private_profile" ]] && source $HOME/.private_profile
+# ---------------------------------------------------------------------------
+# Functions
+# ---------------------------------------------------------------------------
 
+# Default branch of origin (main/master/...), falling back to main
+git_default_branch() {
+  local ref
+  ref=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) \
+    && echo "${ref#origin/}" || echo main
+}
+
+# pull the default branch into the current branch
+gull() {
+  git pull origin "$(git_default_branch)"
+}
+
+# switch to the default branch and update it
+gup() {
+  local branch
+  branch=$(git_default_branch)
+  git checkout "$branch" && git pull origin "$branch"
+}
+
+# push current branch
 gush() {
-  git push origin $(git rev-parse --abbrev-ref HEAD)
+  git push origin "$(git rev-parse --abbrev-ref HEAD)"
 }
 
-# git pull origin current branch
+# pull current branch
 gl() {
-  git pull origin $(git rev-parse --abbrev-ref HEAD)
+  git pull origin "$(git rev-parse --abbrev-ref HEAD)"
 }
 
+# squash the current branch into one uncommitted change on top of the default branch
 gisq() {
-  local current_branch=$(git rev-parse --abbrev-ref HEAD)
-  local old_branch=gisq-old-branch
-  git branch -m $old_branch
-  git checkout master && git pull origin master
-  git checkout -b $current_branch
-  git merge --squash $old_branch
-  git branch -D $old_branch
-}
-
-dkill() {
-  local docker_hex=$(docker ps -aqf "name=${1}")
-  docker stop $docker_hex && docker rm $docker_hex
-}
-
-# bash help
-belp() {
-  if [ "$#" -gt 1 ]; then
-    local search=${*: -1}
-    grep "${@: 0:$#}" $search $HOME/.bash_profile
-  else
-    grep $1 $HOME/.bash_profile
-  fi
-}
-
-#locate = find
-spot() {
-  local where=${2:-.}
-  find $where -name $1 -print
-}
-
-#launchctl load - start a process
-load() {
-  local plist=$(find ${HOME}/Library/LaunchAgents -name "*${1}*" | head -1)
-  launchctl load $plist
-}
-
-#launchctl unload - stop a running process
-unload() {
-  local plist=$(find ${HOME}/Library/LaunchAgents -name "*${1}*" | head -1)
-  launchctl unload $plist
+  local current_branch old_branch=gisq-old-branch base
+  current_branch=$(git rev-parse --abbrev-ref HEAD)
+  base=$(git_default_branch)
+  git branch -m "$old_branch"
+  git checkout "$base" && git pull origin "$base"
+  git checkout -b "$current_branch"
+  git merge --squash "$old_branch"
+  git branch -D "$old_branch"
 }
 
 # git clone and cd into directory
 clone() {
-  git clone $1 \
-  && cd `echo $1 | sed -n -e 's/^.*\/\([^.]*\)\(.git\)*/\1/p'` \
-  && git branch --set-upstream-to=origin/main main
-}
-
-backupToUsb() {
-  local directory="/Volumes/BACKUPUSB"
-  local machine=$(uname)
-  if [ -d "$directory" ]; then
-    tar -cvpzf --exclude='.git' --exclude='*.log' $directory/$machine-Documents.tar.gz $HOME/Documents
-    tar -cvpzf --exclude='.git' --exclude='*.log' $directory/$machine-code.tar.gz $HOME/code
-    tar -cvpzf --exclude='.git' --exclude='*.log' $directory/$machine-Downloads.tar.gz $HOME/Downloads
-    tar -cvpzf --exclude='.git' --exclude='*.log' $directory/$machine-Work.tar.gz $HOME/Work
-  else
-    echo "$directory not found"
-  fi
-}
-
-# Check to see if pbzip2 is already on path; if so, set BZIP_BIN appropriately
-type -P pbzip2 &>/dev/null && export BZIP_BIN="pbzip2"
-# Otherwise, default to standard bzip2 binary
-if [ -z $BZIP_BIN ]; then
-  export BZIP_BIN="bzip2"
-fi
-alias bz=$BZIP_BIN
-
-tarb() {
-  tar -cf "$1".tbz --use-compress-prog=$BZIP_BIN "$1"
-}
-
-untarb() {
-  $BZIP_BIN -dc "$1" | tar x --exclude="._*"
+  git clone "$1" && cd "$(basename "$1" .git)"
 }
 
 # git branch cleaner
 # clean_branches regex_matching_branch_names [test]
 clean_branches() {
-  if [[ $# -ne 2 ]];then
-    git branch  | cut -c3- | egrep $1 | xargs git branch -d
+  if [[ $# -ne 2 ]]; then
+    git branch | cut -c3- | grep -E "$1" | xargs git branch -d
   else
-    git branch  | cut -c3- | egrep $1
+    git branch | cut -c3- | grep -E "$1"
   fi
 }
 
 merged_branches() {
-  local current_branch=$(git rev-parse --abbrev-ref HEAD)
-  for branch in $(git branch --merged | cut -c3-)
-    do
-      echo "Branch $branch is already merged into $current_branch."
-      echo "Would you like to delete it? [Y]es/[N]o "
-      read REPLY
-      if [[ $REPLY =~ ^[Yy] ]]; then
-        git branch -d $branch
-      fi
+  local current_branch branch
+  current_branch=$(git rev-parse --abbrev-ref HEAD)
+  for branch in $(git branch --merged | cut -c3-); do
+    echo "Branch $branch is already merged into $current_branch."
+    read -r -p "Would you like to delete it? [Y]es/[N]o " REPLY
+    if [[ $REPLY =~ ^[Yy] ]]; then
+      git branch -d "$branch"
+    fi
   done
 }
 
+# delete remote branches already merged into the default branch (asks for each)
 clean_remote_branches() {
-  # old clean
-  # if [[ $# -ne 2 ]];then
-  #   matching_branches=$(git branch -r | cut -c3- | egrep $1)
-  #   read remote branch <<<$(IFS="/"; echo $matching_branches)
-  #   git push $remote ":$branch"
-  # else
-  #   git branch -r | cut -c3- | egrep $1
-  # fi
+  local base
+  base=$(git_default_branch)
+  git branch -r --merged "origin/$base" \
+    | sed 's/^[[:space:]]*//' \
+    | grep '^origin/' \
+    | grep -v -e HEAD -e "^origin/$base\$" \
+    | sed 's#^origin/##' \
+    | xargs -pn1 git push origin --delete
+}
 
-  git branch -r --merged origin/master \
-    | awk -F/ '/^\s*origin/ {if (!match($0, /origin\/master/)) {sub("^\\s*origin/", ""); print}}' \
-    | xargs -rpn1 git push origin --delete
+dkill() {
+  local docker_hex
+  docker_hex=$(docker ps -aqf "name=${1}")
+  docker stop $docker_hex && docker rm $docker_hex
+}
+
+# search this file: belp [grep options...] pattern
+belp() {
+  if [ "$#" -gt 1 ]; then
+    command grep "${@:1:$#-1}" -- "${@: -1}" "$HOME/.bash_profile"
+  else
+    command grep -- "$1" "$HOME/.bash_profile"
+  fi
+}
+
+# spot pattern [dir]
+spot() {
+  find "${2:-.}" -name "$1" -print
+}
+
+# launchctl load - start a process
+load() {
+  launchctl load "$(find "$HOME/Library/LaunchAgents" -name "*${1}*" | head -1)"
+}
+
+# launchctl unload - stop a running process
+unload() {
+  launchctl unload "$(find "$HOME/Library/LaunchAgents" -name "*${1}*" | head -1)"
+}
+
+backupToUsb() {
+  local directory="/Volumes/BACKUPUSB" machine dir
+  machine=$(uname)
+  if [ ! -d "$directory" ]; then
+    echo "$directory not found"
+    return 1
+  fi
+  for dir in Documents code Downloads Work; do
+    tar --exclude='.git' --exclude='*.log' -cvpzf "$directory/$machine-$dir.tar.gz" "$HOME/$dir"
+  done
+}
+
+tarb() {
+  tar -cjf "$1".tbz "$1"
+}
+
+untarb() {
+  tar -xjf "$1" --exclude="._*"
 }
 
 # dl is directory list
-dl(){
-  ls -d $1 */
+dl() {
+  \ls -d "${1:-.}"/*/
 }
 
-# download the source to a files of a host
-# getsrc http://www.cnn.com/
+# download the source of a page: getsrc http://www.cnn.com/
 getsrc() {
-  wget $1 -O - 2> /dev/null
+  wget "$1" -O - 2>/dev/null
 }
 
-# wfull www.cnn.com/full cnn.com
+# mirror a site: wfull www.cnn.com/full cnn.com
 wfull() {
   wget \
     --recursive \
@@ -198,190 +283,42 @@ wfull() {
     --html-extension \
     --convert-links \
     --restrict-file-names=windows \
-    --domains $2 \
+    --domains "$2" \
     --no-parent \
-      $1
-}
-
-# hello does a loop and says a default saying infinately or a custom saying
-hello() {
-  SAYTHIS="hello... my name is inigo montoya. You killed my father prepare to die"
-  if [[ $1 ]]; then
-    SAYTHIS=$1
-  fi
-  for((;;)) do say "$SAYTHIS"; done
-}
-
-# take a bash script and turn it into a Mac OSX app
-appify() {
-  APPNAME=${2:-$(basename "$1" ".sh")}
-  DIR="$APPNAME.app/Contents/MacOS"
-  if [ -a "$APPNAME.app" ]; then
-    echo "$PWD/$APPNAME.app already exists :("
-  fi
-  if [[ $APPNAME == '' || $DIR == '' ]]; then
-    echo "appify requires two parameters bash script and app name"
-    echo "Usage : appify myscript.sh myapp"
-  else
-    mkdir -p "$DIR"
-    cp "$1" "$DIR/$APPNAME"
-    chmod +x "$DIR/$APPNAME"
-    echo "$PWD/$APPNAME.app"
-  fi
-}
-
-# scans for ips in the network given by the first 3 octets
-# scannc 192.168.2 [lookup]
-scannc() {
-  range=$1
-  lookup=$2
-  for ip in $(eval echo $range.{1..255})
-    do
-    nc -n -z -w 1 $ip 22 > /dev/null
-    if [ $? -eq 0 ]; then
-      output="$ip"
-      [[ $lookup ]] && [ $lookup != "" ] && output="$ip $(nslookup -timeout=1 $ip  || echo '')"
-      echo $output
-    else
-      echo "."
-    fi
-  done
-}
-
-#w/ ping
-scanping() {
-  range=$1
-  lookup=$2
-  for ip in $(eval echo $range.{1..255})
-  do
-    ping -c1 -t 1 $ip > /dev/null
-    if [ $? -eq 0 ]; then
-      output="$ip"
-      [[ $lookup ]] && [ $lookup != "" ] && output="$ip $(nslookup -timeout=1 $ip  || echo '')"
-      echo $output
-    else
-      echo "."
-    fi
-  done
+    "$1"
 }
 
 nc_port_scan() {
-  nc -z $1 1-9999
+  nc -z "$1" 1-9999
 }
 
-# add a cron entry without worrying if that entry exists already
-addCron() {
-  entry=$1
-  crontab -l | egrep "$entry" >> /dev/null
-  if [ $? -ne 0 ]; then
-    crontab -l > tmp_crontab
-    echo "$entry" >> tmp_crontab
-    crontab tmp_crontab
-    rm tmp_crontab
-  fi
-}
-
+# remove a host from known_hosts: known_cut hostname
 known_cut() {
-  sed -ie ${1}d $HOME/.ssh/known_hosts
+  ssh-keygen -R "$1"
 }
 
 aux() {
-  ps aux | grep $1
+  ps aux | command grep -i -- "$1"
 }
 
-wgif() {
-  local t=$(date '+%d-%m-%Y-%H-%M-%S')
-  local name=${2:-$t}
-  wget -O $HOME/Downloads/gifs/$name.gif $1
-}
+# ---------------------------------------------------------------------------
+# Interactive tooling
+# ---------------------------------------------------------------------------
 
-kifi() {
-  sudo pkill networkd
-  sudo ifconfig en0 down
-  sudo ifconfig en0 up
-  ifconfig -u en0
-  sudo ipconfig set en0 DHCP
-}
+[[ -r "${HOMEBREW_PREFIX:-/opt/homebrew}/etc/profile.d/bash_completion.sh" ]] \
+  && . "${HOMEBREW_PREFIX:-/opt/homebrew}/etc/profile.d/bash_completion.sh"
 
-[[ -r "/opt/homebrew/etc/profile.d/bash_completion.sh" ]] && . "/opt/homebrew/etc/profile.d/bash_completion.sh"
-[[ -s "$HOME/.git_prompt" ]] && . "$HOME/.git_prompt"
+command -v zoxide &>/dev/null && eval "$(zoxide init bash)"
 
-# Path to the bash it configuration
-export BASH_IT=$HOME/.bash_it
-
-# Lock and Load a custom theme file
-# location /.bash_it/themes/
+# Bash-it (prompt theme)
+export BASH_IT="$HOME/.bash_it"
 export BASH_IT_THEME='powerline-plus'
-
-# homebrew
-export PATH=/usr/local/bin:/usr/local/sbin:$PATH
-
-# linuxbrew
-if [ -d "/home/linuxbrew" ]; then
-  export PATH='/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin':"$PATH"
-fi
-
-# Don't check mail when opening terminal.
-unset MAILCHECK
-
-export EDITOR='code'
-
-# Set this to false to turn off version control status checking within the prompt for all themes
 export SCM_CHECK=true
+[ -f "$BASH_IT/bash_it.sh" ] && . "$BASH_IT/bash_it.sh"
 
-# Set Xterm/screen/Tmux title with only a short hostname.
-# Unomment this (or set SHORT_HOSTNAME to something else),
-# Will otherwise fall back on $HOSTNAME.
-#export SHORT_HOSTNAME=$(hostname -s)
-
-# Set vcprompt executable path for scm advance info in prompt (demula theme)
-# https://github.com/djl/vcprompt
-#export VCPROMPT_EXECUTABLE=~/.vcprompt/bin/vcprompt
-
-# (Advanced): Uncomment this to make Bash-it reload itself automatically
-# after enabling or disabling aliases, plugins, and completions.
-# export BASH_IT_AUTOMATIC_RELOAD_AFTER_CONFIG_CHANGE=1
-# Load Bash It
-source $BASH_IT/bash_it.sh
-
-# asdf-vm related stuff
-export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
-. ${ASDF_DATA_DIR:-$HOME/.asdf}/plugins/golang/set-env.bash
-
-# Setup Java Home cleanly via asdf
-setJavaHome() {
-  if [ -f "$HOME/.asdf/plugins/java/set-java-home.bash" ]; then
-    . "$HOME/.asdf/plugins/java/set-java-home.bash"
-  elif [[ -d "$HOME/.asdf/installs/java" ]]; then
-    # Fallback to the first installed version if the plugin script fails
-    local first_version=$(ls -1 "$HOME/.asdf/installs/java" | head -n 1)
-    if [ ! -z "$first_version" ]; then
-      export JAVA_HOME="${HOME}/.asdf/installs/java/${first_version}"
-    fi
-  fi
-}
-setJavaHome
-
-# Gatling Config
-export GATLING_HOME=/usr/local/opt/gatling
-
-# Android SDK Environment Setup
-export ANDROID_HOME=$HOME/Android/sdk
-export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
-
-# Global Paths & Tooling Binaries 
-export PATH=$HOME/.local/bin:$HOME/bin:$PATH
-
-# Go Paths
-if [ ! -z "$GOPATH" ]; then
-  export PATH=$PATH:$GOPATH/bin
-fi
-
-# History Settings
-export HISTFILESIZE=100000
-export HISTSIZE=100000
-export HISTCONTROL=ignoredups:erasedups
-export BASH_SILENCE_DEPRECATION_WARNING=1
-
-# Load Cargo / Rust
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+# Login shells don't read ~/.bashrc on their own; tools like pnpm write there.
+# Re-apply ~/.local/bin first in case ~/.bashrc prepended something ahead of it.
+[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+path_prepend "$HOME/.local/bin"
+path_dedupe
+export PATH

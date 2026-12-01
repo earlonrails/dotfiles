@@ -5,26 +5,33 @@
 ```
 git clone git@github.com:earlonrails/dotfiles.git $HOME/.dotfiles
 cd $HOME/.dotfiles
-source install.sh
+./install.sh
 ```
 
+`install.sh` runs `install-mac.sh` or `install-linux.sh`, then symlinks the configs
+into `$HOME`. Any real file it would replace is moved aside to `<name>.backup`.
 
-https://ubuntu.pkgs.org/16.04/ubuntu-universe-amd64/caffeine_2.8.3-3build1_all.deb.html
+After installing, create `~/.gitconfig.local` with your git identity:
 
-http://c7be0123d7efff32860a-a5a4fb8b39b86d00a1eb7d52603ae1d2.r6.cf1.rackcdn.com/vpn-unlimited_4.22-amd64_001_release_STANDALONE.deb
+```
+[user]
+  name = Your Name
+  email = you@example.com
+```
 
-https://github.com/sqlectron/sqlectron-gui/releases/download/v1.29.0/Sqlectron_1.29.0_amd64.deb
+## Layout
 
-http://freelinuxtutorials.com/quick-tips-and-tricks/quick-tip-install-fingerprint-scanner-fprint-ubuntu-16-04-linux/
+| Path | Linked to |
+|---|---|
+| `system/bash_profile` | `~/.bash_profile` (main shell) |
+| `fish/` | `~/.config/fish` (`config.fish` + one function per file in `functions/`) |
+| `git/gitconfig` | `~/.gitconfig` (includes `~/.gitconfig.local`) |
+| `git/gitignore_global`, `git/git-hooks` | `~/.gitignore_global`, `~/.git-hooks` |
+| `bash_it/themes/powerline-plus` | `~/.bash_it/themes/powerline-plus` (bash prompt) |
+| `ghostty/` | `~/.config/ghostty` (macOS) |
+| `ai/.claude` | `~/.claude` (macOS) |
+| `Brewfile` / `Brewfile.linux` | Homebrew packages per OS |
+| `Packages.config` | Chocolatey packages (Windows) |
+| `.macos` | macOS defaults; run by hand |
 
-https://steamcdn-a.akamaihd.net/client/installer/steam.deb
-
-http://download.virtualbox.org/virtualbox/5.2.12/virtualbox-5.2_5.2.12-122591~Ubuntu~xenial_amd64.deb
-
-gsettings set org.pantheon.files.preferences single-click false
-
-
-
-mac
-
-brew install https://raw.githubusercontent.com/kadwanev/bigboybrew/master/Library/Formula/sshpass.rb
+Machine-only secrets and env vars go in `~/.private_profile`, which both shells source.

@@ -1,31 +1,45 @@
 #!/bin/bash
+# Usage: cd ~/.dotfiles && ./install.sh
+
+set -u
+DOTFILES="$HOME/.dotfiles"
+
+# link <source in repo> <target>
+# Replaces existing symlinks; moves a real file/dir aside to <target>.backup first.
+link() {
+  local src="$DOTFILES/$1" dest="$2"
+  mkdir -p "$(dirname "$dest")"
+  if [ -e "$dest" ] && [ ! -L "$dest" ]; then
+    echo "backing up $dest -> $dest.backup"
+    mv "$dest" "$dest.backup"
+  fi
+  ln -sfn "$src" "$dest"
+  echo "linked $dest -> $src"
+}
 
 echo "Setting up your Computer..."
 
-if ! [ -d "$HOME/.asdf" ]; then
-  git clone https://github.com/asdf-vm/asdf.git ~/.asdf --branch v0.6.3
-fi
-
 if [ "$(uname)" = "Darwin" ]; then
-  source install-mac.sh
+  source "$DOTFILES/install-mac.sh"
 else
-  source install-linux.sh
+  source "$DOTFILES/install-linux.sh"
 fi
 
-ln -s $HOME/.dotfiles/git/gitignore_global $HOME/.gitignore_global || echo ".gitignore_global exists"
-ln -s $HOME/.dotfiles/git/git-hooks $HOME/.git-hooks || echo ".git-hooks exists"
-ln -s $HOME/.dotfiles/system/zshrc $HOME/.zshrc || echo ".zshrc exists"
-ln -s $HOME/.dotfiles/fish $HOME/.config/fish || echo "fish config exists"
-ln -s $HOME/.dotfiles/system/bash_profile $HOME/.bash_profile || echo ".bash_profile exists"
-ln -s $HOME/.dotfiles/ruby/irbrc $HOME/.irbrc || echo ".irbrc exists"
+# asdf version manager (the Homebrew build; the old git-clone install is obsolete)
+command -v asdf >/dev/null || brew install asdf
 
-# install bash-it
-# git clone --depth=1 https://github.com/Bash-it/bash-it.git ~/.bash_it
-git clone --depth=1 https://github.com/Bash-it/bash-it.git ~/.bash_it || echo ".bash_it exists"
-ln -s $HOME/.dotfiles/bash_it/themes/powerline-plus $HOME/.bash_it/themes/powerline-plus || echo "powerline-plus exists"
+link system/bash_profile   "$HOME/.bash_profile"
+link git/gitconfig         "$HOME/.gitconfig"
+link git/gitignore_global  "$HOME/.gitignore_global"
+link git/git-hooks         "$HOME/.git-hooks"
+link fish                  "$HOME/.config/fish"
 
-# Create a Sites directory
-# This is a default directory for macOS user accounts but doesn't comes pre-installed
-mkdir $HOME/Sites || echo "Sites exists"
+if [ ! -f "$HOME/.gitconfig.local" ]; then
+  echo "Create ~/.gitconfig.local with your [user] name and email."
+fi
 
-source $HOME/.bash_profile
+# bash-it (prompt theme)
+[ -d "$HOME/.bash_it" ] || git clone --depth=1 https://github.com/Bash-it/bash-it.git "$HOME/.bash_it"
+link bash_it/themes/powerline-plus "$HOME/.bash_it/themes/powerline-plus"
+
+echo "Done. Open a new shell to pick up the changes."

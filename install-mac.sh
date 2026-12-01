@@ -1,26 +1,20 @@
 #!/bin/bash
+# Sourced by install.sh, which defines link().
 
-# Check for Homebrew and install if we don't have it
-if ! [ -x "$(command -v brew)" ]; then
+# Homebrew
+if ! [ -x /opt/homebrew/bin/brew ]; then
   xcode-select --install
   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  ln -s $HOME/.dotfiles/git/gitconfig.work $HOME/.gitconfig || echo ".gitconfig exists"
-  sudo ln -s $HOME/.dotfiles/newsyslog.d/development.conf /etc/newsyslog.d/development.conf
 fi
+eval "$(/opt/homebrew/bin/brew shellenv)"
 
-mkdir -p $HOME/.config/ghostty
-ln -s $HOME/.dotfiles/ghostty $HOME/.config/ghostty || echo ".config/ghostty exists"
-ln -s $HOME/.dotfiles/ai/.claude $HOME/.claude || echo ".claude exists"
-
+# Install everything in the Brewfile. No --cleanup: that would uninstall
+# anything installed outside the Brewfile.
 brew update
-brew bundle --cleanup
+brew bundle --file="$DOTFILES/Brewfile"
 
-if [ "$(uname)" = "Darwin" ]; then
-  ln -s $HOME/.dotfiles/iterm/profile $HOME/Library/Preferences/com.googlecode.iterm2.plist || echo "iterm profile exists"
-fi
+link ghostty    "$HOME/.config/ghostty"
+link ai/.claude "$HOME/.claude"
 
-# Set macOS preferences
-# We will run this last because this will reload the shell
-# if [ "$(uname)" = "Darwin" ]; then
-#   source .macos
-# fi
+# Set macOS preferences (prompts for sudo and restarts apps; run by hand)
+# source "$DOTFILES/.macos"
