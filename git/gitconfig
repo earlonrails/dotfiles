@@ -23,7 +23,7 @@
 [difftool "vscode"]
   cmd = code --wait --diff $LOCAL $REMOTE
 [pull]
-  rebase = true
+  ff = only
 [rebase]
   autosquash = true
   autostash = true
