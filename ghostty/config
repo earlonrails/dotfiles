@@ -4,6 +4,11 @@ macos-titlebar-style = tabs
 window-theme = light
 font-size = 17
 
+# iTerm2-style tab switching (replaces the default start/end-of-line text)
+# Splits keep the default super+alt+arrow navigation
+keybind = super+arrow_left=previous_tab
+keybind = super+arrow_right=next_tab
+
 # Warm Cream palette
 background = fdf6e3
 foreground = 2D2620
